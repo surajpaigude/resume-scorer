@@ -13,6 +13,9 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.png" />
 
+  <!-- PDF.js for in-browser PDF text extraction (avoids CORS beta header) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -362,34 +365,45 @@ Return ONLY the JSON object, no markdown, no other text.`;
     const file = input.files[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const isPdf = file.type === 'application/pdf';
-      let base64 = '';
-
-      if (isPdf) {
-        // ArrayBuffer → base64
-        const bytes = new Uint8Array(e.target.result);
-        let binary = '';
-        bytes.forEach(b => binary += String.fromCharCode(b));
-        base64 = btoa(binary);
-      }
-
-      fileData = {
-        base64,
-        name: file.name,
-        isPdf,
-        text: isPdf ? null : e.target.result
-      };
-
-      document.getElementById('upload-icon').textContent = '✅';
-      document.getElementById('upload-text').textContent = file.name;
-      document.getElementById('upload-hint').textContent = 'Tap to change file';
-    };
+    document.getElementById('upload-icon').textContent = '⏳';
+    document.getElementById('upload-text').textContent = 'Reading file...';
+    document.getElementById('upload-hint').textContent = '';
 
     if (file.type === 'application/pdf') {
+      // Use PDF.js to extract text — avoids CORS issue with Anthropic beta header
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          const pdf = await pdfjsLib.getDocument({ data: e.target.result }).promise;
+          let fullText = '';
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+            fullText += content.items.map(item => item.str).join(' ') + '\n';
+          }
+          fileData = { name: file.name, text: fullText.trim() };
+          document.getElementById('upload-icon').textContent = '✅';
+          document.getElementById('upload-text').textContent = file.name;
+          document.getElementById('upload-hint').textContent = 'Tap to change file';
+        } catch (err) {
+          document.getElementById('upload-icon').textContent = '❌';
+          document.getElementById('upload-text').textContent = 'Could not read PDF';
+          document.getElementById('upload-hint').textContent = 'Try a different file or paste text';
+          fileData = null;
+        }
+      };
       reader.readAsArrayBuffer(file);
     } else {
+      // Plain text file
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        fileData = { name: file.name, text: e.target.result };
+        document.getElementById('upload-icon').textContent = '✅';
+        document.getElementById('upload-text').textContent = file.name;
+        document.getElementById('upload-hint').textContent = 'Tap to change file';
+      };
       reader.readAsText(file);
     }
   }
@@ -399,12 +413,11 @@ Return ONLY the JSON object, no markdown, no other text.`;
     const apiKey = document.getElementById('api-key').value.trim();
     if (!apiKey) { showToast('Please enter your Anthropic API key.'); return; }
 
-    const hasPdf = currentMode === 'file' && fileData?.isPdf && fileData.base64;
-    const hasText = currentMode === 'file' && fileData?.text
-      ? fileData.text.trim().length > 50
+    const hasContent = currentMode === 'file'
+      ? fileData?.text && fileData.text.trim().length > 50
       : document.getElementById('resume-text').value.trim().length > 50;
 
-    if (!hasPdf && !hasText) {
+    if (!hasContent) {
       showToast('Please upload a file or paste your resume text first.');
       return;
     }
@@ -425,27 +438,19 @@ Return ONLY the JSON object, no markdown, no other text.`;
     }, 2000);
 
     try {
-      let content;
+      // Always send extracted text — avoids CORS issue with anthropic-beta header
+      const resumeText = currentMode === 'text'
+        ? document.getElementById('resume-text').value.trim()
+        : fileData.text.trim();
 
-      if (hasPdf) {
-        content = [
-          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: fileData.base64 } },
-          { type: 'text', text: SCORE_PROMPT }
-        ];
-      } else {
-        const resumeText = currentMode === 'text'
-          ? document.getElementById('resume-text').value.trim()
-          : fileData.text.trim();
-        content = [{ type: 'text', text: `Here is the resume:\n\n${resumeText}\n\n${SCORE_PROMPT}` }];
-      }
+      const content = `Here is the resume to analyze:\n\n${resumeText}\n\n${SCORE_PROMPT}`;
 
       const res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-          'anthropic-beta': 'pdfs-2024-09-25'
+          'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
           model: 'claude-sonnet-4-6',
