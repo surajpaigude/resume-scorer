@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Resume Scorer</title>
+
+  <!-- PWA / Add to Home Screen (iOS) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Resume Scorer" />
+  <meta name="theme-color" content="#4F46E5" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.png" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary: #4F46E5;
+      --primary-light: #818CF8;
+      --success: #10B981;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --bg: #F8F9FF;
+      --card: #FFFFFF;
+      --text: #1E1B4B;
+      --muted: #6B7280;
+      --border: #E5E7EB;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Layout ── */
+    .screen { display: none; flex-direction: column; min-height: 100dvh; padding: 20px; padding-bottom: 40px; }
+    .screen.active { display: flex; }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06);
+    }
+
+    h1.app-title { font-size: 28px; font-weight: 800; letter-spacing: -.5px; }
+    .app-subtitle { font-size: 14px; color: var(--muted); margin-top: 6px; }
+    .section-title { font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+    /* ── Header ── */
+    .app-header { text-align: center; padding: 36px 0 24px; }
+    .app-icon { font-size: 52px; display: block; margin-bottom: 12px; }
+
+    /* ── Inputs ── */
+    input[type="text"], input[type="password"], textarea {
+      width: 100%; border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; font-size: 14px; color: var(--text);
+      background: #FAFAFA; outline: none; font-family: inherit;
+      transition: border-color .2s;
+    }
+    input:focus, textarea:focus { border-color: var(--primary-light); }
+
+    .api-row { display: flex; gap: 8px; align-items: center; }
+    .api-row input { flex: 1; }
+    .eye-btn { background: none; border: none; font-size: 20px; cursor: pointer; padding: 8px; flex-shrink: 0; }
+
+    /* ── Toggles ── */
+    .toggle-row { display: flex; background: #F3F4F6; border-radius: 10px; padding: 4px; margin-bottom: 16px; }
+    .toggle-btn {
+      flex: 1; padding: 8px; text-align: center; border-radius: 8px; border: none;
+      background: transparent; font-size: 14px; font-weight: 500; color: var(--muted);
+      cursor: pointer; transition: all .2s;
+    }
+    .toggle-btn.active {
+      background: white; color: var(--primary); font-weight: 700;
+      box-shadow: 0 1px 4px rgba(0,0,0,.1);
+    }
+
+    /* ── Upload box ── */
+    .upload-box {
+      border: 2px dashed var(--primary-light); border-radius: 12px;
+      padding: 32px 20px; text-align: center; background: #F5F3FF;
+      cursor: pointer; transition: background .2s;
+    }
+    .upload-box:active { background: #EDE9FE; }
+    .upload-icon { font-size: 36px; display: block; margin-bottom: 10px; }
+    .upload-text { font-size: 15px; font-weight: 600; color: var(--primary); margin-bottom: 4px; }
+    .upload-hint { font-size: 12px; color: var(--muted); }
+    #file-input { display: none; }
+
+    textarea { height: 180px; resize: none; line-height: 1.5; }
+
+    /* ── CTA button ── */
+    .cta-btn {
+      display: block; width: 100%; padding: 16px; border: none; border-radius: 14px;
+      background: var(--primary); color: white; font-size: 16px; font-weight: 700;
+      letter-spacing: .3px; cursor: pointer; margin-top: 8px;
+      box-shadow: 0 4px 16px rgba(79,70,229,.35); transition: transform .1s;
+    }
+    .cta-btn:active { transform: scale(.98); }
+
+    /* ── Loading ── */
+    #loading-screen {
+      justify-content: center; align-items: center;
+    }
+    .loading-card {
+      background: white; border-radius: 20px; padding: 40px 32px;
+      text-align: center; width: 100%; max-width: 320px;
+      box-shadow: 0 8px 32px rgba(0,0,0,.1);
+    }
+    .spinner {
+      width: 48px; height: 48px; border: 4px solid #EEF2FF;
+      border-top-color: var(--primary); border-radius: 50%;
+      animation: spin 1s linear infinite; margin: 0 auto 24px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .loading-status { font-size: 14px; color: var(--muted); }
+
+    /* ── Results ── */
+    .results-header { text-align: center; padding: 28px 0 16px; }
+    .results-header h2 { font-size: 24px; font-weight: 800; }
+    .results-filename { font-size: 13px; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Score circle */
+    .score-circle-wrap { display: flex; justify-content: center; padding: 16px 0; }
+    .score-circle {
+      width: 160px; height: 160px; border-radius: 50%; border: 8px solid var(--success);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .score-number { font-size: 52px; font-weight: 800; line-height: 1; }
+    .score-outof { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .score-label { font-size: 13px; font-weight: 700; margin-top: 4px; }
+
+    /* Score bars */
+    .bar-row { margin-bottom: 14px; }
+    .bar-header { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .bar-label { font-size: 13px; font-weight: 500; }
+    .bar-value { font-size: 13px; font-weight: 700; }
+    .bar-track { height: 8px; background: #F3F4F6; border-radius: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 4px; transition: width 1s ease-out; }
+
+    /* Lists */
+    .list-item { display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; }
+    .list-bullet { font-size: 14px; font-weight: 700; flex-shrink: 0; margin-top: 2px; }
+    .list-text { font-size: 14px; line-height: 1.5; }
+
+    /* Recommendation */
+    .rec-card { background: #EEF2FF; border-left: 4px solid var(--primary); }
+    .rec-text { font-size: 14px; line-height: 1.6; }
+
+    /* Back button */
+    .back-btn {
+      display: block; width: 100%; padding: 15px; border: 2px solid var(--border);
+      border-radius: 14px; background: white; color: var(--text); font-size: 15px;
+      font-weight: 600; cursor: pointer; margin-top: 8px; text-align: center;
+    }
+
+    /* Error toast */
+    .toast {
+      position: fixed; bottom: 24px; left: 20px; right: 20px;
+      background: #1F2937; color: white; border-radius: 12px;
+      padding: 14px 16px; font-size: 14px; line-height: 1.4;
+      display: none; z-index: 999; box-shadow: 0 4px 20px rgba(0,0,0,.3);
+    }
+    .toast.show { display: block; animation: slideUp .3s ease-out; }
+    @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  </style>
+</head>
+<body>
+
+<!-- ── Home Screen ── -->
+<div id="home-screen" class="screen active">
+  <div class="app-header">
+    <span class="app-icon">📄</span>
+    <h1 class="app-title">Resume Scorer</h1>
+    <p class="app-subtitle">AI-powered resume analysis</p>
+  </div>
+
+  <!-- API Key -->
+  <div class="card">
+    <div class="section-title">Anthropic API Key</div>
+    <div class="api-row">
+      <input type="password" id="api-key" placeholder="sk-ant-..." autocomplete="off" autocapitalize="none" />
+      <button class="eye-btn" onclick="toggleKey()" id="eye-btn">👁️</button>
+    </div>
+    <div class="hint">Get yours at console.anthropic.com — saved in your browser.</div>
+  </div>
+
+  <!-- Resume Input -->
+  <div class="card">
+    <div class="section-title">Your Resume</div>
+    <div class="toggle-row">
+      <button class="toggle-btn active" onclick="switchMode('file')" id="tab-file">Upload File</button>
+      <button class="toggle-btn" onclick="switchMode('text')" id="tab-text">Paste Text</button>
+    </div>
+
+    <div id="file-section">
+      <div class="upload-box" onclick="document.getElementById('file-input').click()">
+        <span class="upload-icon" id="upload-icon">📤</span>
+        <div class="upload-text" id="upload-text">Tap to upload PDF or TXT</div>
+        <div class="upload-hint" id="upload-hint">PDF recommended for best results</div>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.txt,.doc" onchange="handleFile(this)" />
+    </div>
+
+    <div id="text-section" style="display:none">
+      <textarea id="resume-text" placeholder="Paste your resume text here..."></textarea>
+    </div>
+  </div>
+
+  <button class="cta-btn" onclick="scoreResume()">✨ Score My Resume</button>
+</div>
+
+<!-- ── Loading Screen ── -->
+<div id="loading-screen" class="screen">
+  <div class="loading-card">
+    <div class="spinner"></div>
+    <div class="loading-title">Analyzing Resume</div>
+    <div class="loading-status" id="loading-status">Reading your resume...</div>
+  </div>
+</div>
+
+<!-- ── Results Screen ── -->
+<div id="results-screen" class="screen">
+  <div class="results-header">
+    <h2>Resume Score</h2>
+    <div class="results-filename" id="results-filename"></div>
+  </div>
+
+  <!-- Overall -->
+  <div class="card">
+    <div class="score-circle-wrap">
+      <div class="score-circle" id="score-circle">
+        <span class="score-number" id="score-number">0</span>
+        <span class="score-outof">/100</span>
+        <span class="score-label" id="score-label">Loading</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Breakdown -->
+  <div class="card">
+    <div class="section-title">Score Breakdown</div>
+    <div id="breakdown-bars"></div>
+  </div>
+
+  <!-- Strengths -->
+  <div class="card">
+    <div class="section-title">💪 Strengths</div>
+    <div id="strengths-list"></div>
+  </div>
+
+  <!-- Improvements -->
+  <div class="card">
+    <div class="section-title">🎯 Areas to Improve</div>
+    <div id="improvements-list"></div>
+  </div>
+
+  <!-- Recommendation -->
+  <div class="card rec-card">
+    <div class="section-title">💡 Recommendation</div>
+    <div class="rec-text" id="recommendation-text"></div>
+  </div>
+
+  <button class="back-btn" onclick="goHome()">⬅ Score Another Resume</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let currentMode = 'file';
+  let fileData = null; // { base64, name, isPdf }
+  let statusInterval = null;
+
+  const SCORE_PROMPT = `You are an expert resume reviewer and career coach. Analyze the provided resume and return a JSON response with this exact structure:
+
+{
+  "overall_score": <0-100 integer>,
+  "breakdown": {
+    "contact_info": <0-100>,
+    "summary": <0-100>,
+    "work_experience": <0-100>,
+    "education": <0-100>,
+    "skills": <0-100>,
+    "formatting": <0-100>
+  },
+  "strengths": ["<strength 1>", "<strength 2>", "<strength 3>"],
+  "improvements": ["<improvement 1>", "<improvement 2>", "<improvement 3>"],
+  "recommendation": "<2-3 sentence overall recommendation>"
+}
+
+Scoring criteria:
+- contact_info: Has name, email, phone, LinkedIn/GitHub if relevant
+- summary: Clear professional summary or objective statement
+- work_experience: Quantified achievements, action verbs, relevant experience
+- education: Degree info, relevant coursework, GPA if strong
+- skills: Technical/soft skills relevant to target roles
+- formatting: Clean layout, consistent fonts, 1-2 pages, ATS-friendly
+
+Return ONLY the JSON object, no markdown, no other text.`;
+
+  const BREAKDOWN_LABELS = {
+    contact_info: 'Contact Info',
+    summary: 'Summary / Objective',
+    work_experience: 'Work Experience',
+    education: 'Education',
+    skills: 'Skills',
+    formatting: 'Formatting'
+  };
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', () => {
+    const saved = localStorage.getItem('anthropic_api_key');
+    if (saved) document.getElementById('api-key').value = saved;
+  });
+
+  // ── Navigation ────────────────────────────────────────────────────────────
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo(0, 0);
+  }
+
+  function goHome() {
+    showScreen('home-screen');
+  }
+
+  // ── UI helpers ────────────────────────────────────────────────────────────
+  function toggleKey() {
+    const inp = document.getElementById('api-key');
+    const btn = document.getElementById('eye-btn');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    btn.textContent = inp.type === 'password' ? '👁️' : '🙈';
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    document.getElementById('file-section').style.display = mode === 'file' ? 'block' : 'none';
+    document.getElementById('text-section').style.display = mode === 'text' ? 'block' : 'none';
+    document.getElementById('tab-file').classList.toggle('active', mode === 'file');
+    document.getElementById('tab-text').classList.toggle('active', mode === 'text');
+  }
+
+  function showToast(msg, duration = 4000) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), duration);
+  }
+
+  // ── File Handling ─────────────────────────────────────────────────────────
+  function handleFile(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const isPdf = file.type === 'application/pdf';
+      let base64 = '';
+
+      if (isPdf) {
+        // ArrayBuffer → base64
+        const bytes = new Uint8Array(e.target.result);
+        let binary = '';
+        bytes.forEach(b => binary += String.fromCharCode(b));
+        base64 = btoa(binary);
+      }
+
+      fileData = {
+        base64,
+        name: file.name,
+        isPdf,
+        text: isPdf ? null : e.target.result
+      };
+
+      document.getElementById('upload-icon').textContent = '✅';
+      document.getElementById('upload-text').textContent = file.name;
+      document.getElementById('upload-hint').textContent = 'Tap to change file';
+    };
+
+    if (file.type === 'application/pdf') {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file);
+    }
+  }
+
+  // ── Score Logic ───────────────────────────────────────────────────────────
+  async function scoreResume() {
+    const apiKey = document.getElementById('api-key').value.trim();
+    if (!apiKey) { showToast('Please enter your Anthropic API key.'); return; }
+
+    const hasPdf = currentMode === 'file' && fileData?.isPdf && fileData.base64;
+    const hasText = currentMode === 'file' && fileData?.text
+      ? fileData.text.trim().length > 50
+      : document.getElementById('resume-text').value.trim().length > 50;
+
+    if (!hasPdf && !hasText) {
+      showToast('Please upload a file or paste your resume text first.');
+      return;
+    }
+
+    localStorage.setItem('anthropic_api_key', apiKey);
+    showScreen('loading-screen');
+
+    const statuses = [
+      'Reading your resume...',
+      'Analyzing experience & skills...',
+      'Evaluating formatting & structure...',
+      'Generating recommendations...'
+    ];
+    let si = 0;
+    statusInterval = setInterval(() => {
+      si = (si + 1) % statuses.length;
+      document.getElementById('loading-status').textContent = statuses[si];
+    }, 2000);
+
+    try {
+      let content;
+
+      if (hasPdf) {
+        content = [
+          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: fileData.base64 } },
+          { type: 'text', text: SCORE_PROMPT }
+        ];
+      } else {
+        const resumeText = currentMode === 'text'
+          ? document.getElementById('resume-text').value.trim()
+          : fileData.text.trim();
+        content = [{ type: 'text', text: `Here is the resume:\n\n${resumeText}\n\n${SCORE_PROMPT}` }];
+      }
+
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-beta': 'pdfs-2024-09-25'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 1024,
+          messages: [{ role: 'user', content }]
+        })
+      });
+
+      clearInterval(statusInterval);
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error?.message || `API error ${res.status}`);
+      }
+
+      const data = await res.json();
+      const raw = data.content[0].text.trim().replace(/^```json?\s*/i, '').replace(/```\s*$/i, '');
+      const score = JSON.parse(raw);
+      renderResults(score);
+
+    } catch (err) {
+      clearInterval(statusInterval);
+      showScreen('home-screen');
+      showToast('Error: ' + (err.message || 'Something went wrong. Check your API key.'), 6000);
+    }
+  }
+
+  // ── Render Results ────────────────────────────────────────────────────────
+  function scoreColor(s) {
+    return s >= 80 ? '#10B981' : s >= 60 ? '#F59E0B' : '#EF4444';
+  }
+  function scoreLabel(s) {
+    return s >= 85 ? 'Excellent' : s >= 70 ? 'Good' : s >= 55 ? 'Fair' : 'Needs Work';
+  }
+
+  function renderResults(data) {
+    const s = data.overall_score;
+    const color = scoreColor(s);
+
+    // Circle
+    document.getElementById('score-number').textContent = s;
+    document.getElementById('score-number').style.color = color;
+    document.getElementById('score-label').textContent = scoreLabel(s);
+    document.getElementById('score-label').style.color = color;
+    document.getElementById('score-circle').style.borderColor = color;
+
+    // Filename
+    document.getElementById('results-filename').textContent =
+      (currentMode === 'file' && fileData?.name) ? fileData.name : '';
+
+    // Breakdown bars
+    const barsEl = document.getElementById('breakdown-bars');
+    barsEl.innerHTML = '';
+    Object.entries(data.breakdown).forEach(([key, val]) => {
+      const c = scoreColor(val);
+      barsEl.innerHTML += `
+        <div class="bar-row">
+          <div class="bar-header">
+            <span class="bar-label">${BREAKDOWN_LABELS[key] || key}</span>
+            <span class="bar-value" style="color:${c}">${val}</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:0%;background:${c}" data-width="${val}%"></div>
+          </div>
+        </div>`;
+    });
+
+    // Strengths
+    document.getElementById('strengths-list').innerHTML =
+      data.strengths.map(t => `
+        <div class="list-item">
+          <span class="list-bullet" style="color:#10B981">✓</span>
+          <span class="list-text">${t}</span>
+        </div>`).join('');
+
+    // Improvements
+    document.getElementById('improvements-list').innerHTML =
+      data.improvements.map(t => `
+        <div class="list-item">
+          <span class="list-bullet" style="color:#F59E0B">→</span>
+          <span class="list-text">${t}</span>
+        </div>`).join('');
+
+    // Recommendation
+    document.getElementById('recommendation-text').textContent = data.recommendation;
+
+    showScreen('results-screen');
+
+    // Animate bars after render
+    setTimeout(() => {
+      document.querySelectorAll('.bar-fill').forEach(el => {
+        el.style.width = el.dataset.width;
+      });
+    }, 100);
+  }
+</script>
+</body>
+</html>
